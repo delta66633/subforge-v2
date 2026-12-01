@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
   AlertTriangle,
   FileAudio,
@@ -16,6 +16,7 @@ import {
   probeMediaDuration,
   shouldRecommendExtraction,
 } from '../lib/audioExtractor';
+import { formatSonioxEstimatedCost } from '../lib/sonioxUsage';
 
 const ACCEPTED_EXTS =
   '.mp4,.mov,.webm,.mkv,.avi,.m4v,.mp3,.wav,.m4a,.aac,.flac,.ogg,video/*,audio/*';
@@ -30,30 +31,28 @@ export interface SelectedMediaState {
 
 interface FileDropzoneProps {
   value: SelectedMediaState;
-  onChange: (next: SelectedMediaState) => void;
+  onChange: Dispatch<SetStateAction<SelectedMediaState>>;
+  estimatedCostUsd?: number;
 }
 
-export function FileDropzone({ value, onChange }: FileDropzoneProps) {
+export function FileDropzone({ value, onChange, estimatedCostUsd }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [probingFile, setProbingFile] = useState<File | null>(null);
 
   async function handleFileSelect(file: File) {
     const recommended = shouldRecommendExtraction(file);
-    onChange({
-      ...value,
+    setProbingFile(file);
+    onChange((current) => ({
+      ...current,
       sourceType: 'file',
       file,
       durationSec: null,
       extractAudio: recommended,
-    });
+    }));
     const dur = await probeMediaDuration(file);
-    onChange({
-      ...value,
-      sourceType: 'file',
-      file,
-      durationSec: dur,
-      extractAudio: recommended,
-    });
+    onChange((current) => current.file === file ? { ...current, durationSec: dur } : current);
+    setProbingFile((current) => current === file ? null : current);
   }
 
   function handleDrop(e: React.DragEvent) {
@@ -158,6 +157,18 @@ export function FileDropzone({ value, onChange }: FileDropzoneProps) {
                       )}
                       <span>{audioOnly ? '오디오 파일' : '영상 파일'}</span>
                     </div>
+                    <p role="status" className="mt-1.5 text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+                      {estimatedCostUsd !== undefined
+                        ? formatSonioxEstimatedCost(estimatedCostUsd)
+                        : probingFile === value.file
+                          ? '예상 비용 계산 중…'
+                          : '예상 비용을 계산할 수 없습니다'}
+                    </p>
+                    {estimatedCostUsd !== undefined && (
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        재생 시간과 현재 설정 기준이며 실제 사용료는 자막 생성 후 확인할 수 있습니다.
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"

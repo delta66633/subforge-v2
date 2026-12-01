@@ -47,7 +47,7 @@ import {
 import { extractSpeakers, hasTranslationTokens } from './lib/subtitleEngine';
 import { saveHistoryRecord } from './lib/db';
 import { createDemoRecord } from './lib/demoSample';
-import { estimateSonioxUsage, formatSonioxUsage } from './lib/sonioxUsage';
+import { estimateSonioxCostBeforeStart, estimateSonioxUsage, formatSonioxUsage } from './lib/sonioxUsage';
 import type { HistoryRecord, PendingJob, SonioxToken, SonioxTranscription } from './types/soniox';
 
 type StudioTab = 'style' | 'speakers' | 'export';
@@ -718,7 +718,16 @@ export function App() {
             </div>
 
             {/* File Dropzone */}
-            <FileDropzone value={media} onChange={setMedia} />
+            <FileDropzone
+              value={media}
+              onChange={setMedia}
+              estimatedCostUsd={estimateSonioxCostBeforeStart(
+                transcriptionConfig.model,
+                media.durationSec,
+                estimateContextTokens(transcriptionConfig.context),
+                transcriptionConfig.translation.type !== 'none',
+              )}
+            />
 
             {/* Soniox Config (2-Column Basic + Advanced Accordion) */}
             <SonioxConfigPanel />

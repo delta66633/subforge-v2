@@ -1,6 +1,30 @@
 import type { HistoryRecord, SonioxToken } from '../types/soniox';
 import { formatDurationHuman } from './audioExtractor';
 
+// Public Soniox async pricing: https://soniox.com/pricing
+function estimateAsyncV6Cost(audioHours: number, inputTextTokens: number, outputTextTokens: number): number {
+  return (audioHours * 30_000 * 1.50 + (inputTextTokens + outputTextTokens) * 3.50) / 1_000_000;
+}
+
+export function estimateSonioxCostBeforeStart(
+  model: string,
+  durationSec: number | null,
+  estimatedContextTokens: number,
+  hasTranslation: boolean,
+): number | undefined {
+  if (model !== 'stt-async-v6' || durationSec === null || !Number.isFinite(durationSec) || durationSec <= 0) {
+    return undefined;
+  }
+
+  const audioHours = durationSec / 3600;
+  const outputTokens = audioHours * 15_000 * (hasTranslation ? 2 : 1);
+  return estimateAsyncV6Cost(audioHours, estimatedContextTokens, outputTokens);
+}
+
+export function formatSonioxEstimatedCost(usd: number): string {
+  return usd < 0.0001 ? '예상 비용 US$0.0001 미만' : `예상 비용 US$${usd.toFixed(4)}`;
+}
+
 export function estimateSonioxUsage(
   model: string,
   audioDurationMs: number | null | undefined,
@@ -15,15 +39,15 @@ export function estimateSonioxUsage(
     return { audioDurationMs };
   }
 
-  // Public Soniox async pricing: https://soniox.com/pricing
-  const audioTokens = (audioDurationMs / 3_600_000) * 30_000;
   const outputChars = tokens.reduce(
     (count, { text }) => text === '<end>' || text === '<fin>' ? count : count + [...text].length,
     0,
   );
-  const outputTokens = outputChars * 0.3;
-  const estimatedCostUsd = (audioTokens * 1.50 + (estimatedContextTokens + outputTokens) * 3.50)
-    / 1_000_000;
+  const estimatedCostUsd = estimateAsyncV6Cost(
+    audioDurationMs / 3_600_000,
+    estimatedContextTokens,
+    outputChars * 0.3,
+  );
 
   return { audioDurationMs, estimatedCostUsd };
 }
@@ -40,9 +64,7 @@ export function formatSonioxUsage(
     : formatDurationHuman(usage.audioDurationMs / 1000);
   const estimate = usage.estimatedCostUsd === undefined
     ? undefined
-    : usage.estimatedCostUsd < 0.0001
-      ? '예상 비용 US$0.0001 미만'
-      : `예상 비용 US$${usage.estimatedCostUsd.toFixed(4)}`;
+    : formatSonioxEstimatedCost(usage.estimatedCostUsd);
 
   const actual = usage.actualCostUsd?.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
   const costs = actual === undefined
