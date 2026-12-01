@@ -627,16 +627,16 @@ export function SonioxConfigPanel() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  추적 ID (client_reference_id)
+                  추적 ID 접두사 (client_reference_id)
                 </label>
                 <input
                   type="text"
-                  maxLength={256}
+                  maxLength={219}
                   value={cfg.client_reference_id}
                   onChange={(e) =>
                     updateTranscriptionConfig({ client_reference_id: e.target.value })
                   }
-                  placeholder="선택 입력 (최대 256자)"
+                  placeholder="선택 입력 · 작업마다 고유 ID가 뒤에 붙습니다"
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
                 />
               </div>

@@ -138,6 +138,11 @@ export interface HistoryRecord {
   sourceType: 'file' | 'url' | 'json' | 'demo';
   audioUrl?: string;
   durationSec?: number;
+  sonioxUsage?: {
+    audioDurationMs: number;
+    estimatedCostUsd?: number;
+    actualCostUsd?: string;
+  };
   model: string;
   languageHints: string[];
   hasSpeakerDiarization: boolean;
@@ -156,6 +161,8 @@ export interface PendingJob {
   sourceType: 'file' | 'url';
   audioUrl?: string;
   durationSec?: number;
+  estimatedContextTokens?: number;
+  usageReferenceId?: string;
   createdAt: number;
   model: string;
   languageHints: string[];

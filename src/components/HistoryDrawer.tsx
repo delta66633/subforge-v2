@@ -1,5 +1,6 @@
 import { Clock, Languages, Trash2, Users, X, FolderOpen } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
+import { formatSonioxUsage } from '../lib/sonioxUsage';
 
 export function HistoryDrawer() {
   const { historyOpen, setHistoryOpen, historyList, openProject, removeHistoryItem } =
@@ -67,6 +68,9 @@ export function HistoryDrawer() {
                       <span className="font-mono">{item.model}</span>
                       <span>·</span>
                       <span>토큰 {item.tokens.length.toLocaleString()}개</span>
+                    </div>
+                    <div className="mt-1 text-xs text-slate-600 dark:text-slate-300 empty:hidden">
+                      {formatSonioxUsage(item.sonioxUsage, item.sourceType)}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {item.hasSpeakerDiarization && (

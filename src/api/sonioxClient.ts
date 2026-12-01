@@ -309,6 +309,65 @@ export async function getTranscription(
   });
 }
 
+export async function getTranscriptionUsage(
+  apiKey: string,
+  job: { transcriptionId: string; usageReferenceId?: string; createdAt: number; model: string },
+  baseUrl?: string,
+  signal?: AbortSignal,
+): Promise<{ audioDurationMs: number; actualCostUsd: string } | undefined> {
+  const timeout = AbortSignal.timeout(7_000);
+  const lookupSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const path = `${normalizeBaseUrl(baseUrl)}/usage-logs`;
+  const dayMs = 86_400_000;
+
+  try {
+    for (const delay of [0, 800, 1_800]) {
+      if (delay) await sleep(delay, lookupSignal);
+      const now = Date.now();
+      const query = new URLSearchParams({
+        start_time: new Date(Math.max(now - 30 * dayMs, Math.min(job.createdAt, now) - 60_000)).toISOString(),
+        end_time: new Date(now + 60_000).toISOString(),
+        sort: 'end_time_desc',
+        limit: '100',
+      });
+
+      do {
+        const page = await fetchJson<{
+          usage_logs: Array<{
+            uuid: string;
+            request_scope: string;
+            client_reference_id: string;
+            model: string;
+            cost_usd: string;
+            input_audio_duration_ms: number;
+          }>;
+          next_page_cursor?: string | null;
+        }>(`${path}?${query}`, apiKey, { signal: lookupSignal });
+
+        const entry = page?.usage_logs?.find((item) =>
+          item.request_scope === 'api' && item.model === job.model &&
+          (item.uuid === job.transcriptionId ||
+            (job.usageReferenceId && item.client_reference_id === job.usageReferenceId)),
+        );
+        if (entry && typeof entry.cost_usd === 'string' && /^\d+(?:\.\d+)?$/.test(entry.cost_usd)) {
+          return {
+            actualCostUsd: entry.cost_usd,
+            audioDurationMs: entry.input_audio_duration_ms,
+          };
+        }
+
+        const next = page?.next_page_cursor;
+        if (!next || next === query.get('cursor')) break;
+        query.set('cursor', next);
+      } while (!lookupSignal.aborted);
+    }
+  } catch {
+    // Billing lookup is optional. Restricted keys and unavailable logs can still use the estimate.
+    return undefined;
+  }
+  return undefined;
+}
+
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {

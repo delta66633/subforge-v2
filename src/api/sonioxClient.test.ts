@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildStructuredContextPayload,
   DEFAULT_SONIOX_BASE_URL,
   estimateContextTokens,
+  getTranscriptionUsage,
   normalizeBaseUrl,
 } from './sonioxClient';
 
@@ -48,5 +49,52 @@ describe('sonioxClient helpers', () => {
     });
     expect(tokens).toBeGreaterThan(15);
     expect(tokens).toBeLessThan(200);
+  });
+});
+
+describe('Soniox billed usage', () => {
+  const job = {
+    transcriptionId: 'transcription-1',
+    usageReferenceId: 'subforge-unique-reference',
+    createdAt: Date.now(),
+    model: 'stt-async-v6',
+  };
+
+  it('finds the job across pages and preserves the charged decimal amount', async () => {
+    const entry = {
+      uuid: 'different-from-transcription-id',
+      request_scope: 'api',
+      model: job.model,
+      input_audio_duration_ms: 30_500,
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        usage_logs: [{ ...entry, client_reference_id: 'other-job', cost_usd: '0.99' }],
+        next_page_cursor: 'next',
+      }))
+      .mockResolvedValueOnce(Response.json({
+        usage_logs: [{ ...entry, client_reference_id: job.usageReferenceId, cost_usd: '0.0000123450' }],
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(getTranscriptionUsage('test', job)).resolves.toEqual({
+        actualCostUsd: '0.0000123450',
+        audioDurationMs: 30_500,
+      });
+      expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get('cursor')).toBe('next');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the transcription usable when the key has no usage permission', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      Response.json({ error_type: 'permission_denied' }, { status: 403 }),
+    ));
+    try {
+      await expect(getTranscriptionUsage('test', job)).resolves.toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

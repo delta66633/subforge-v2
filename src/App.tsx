@@ -30,7 +30,9 @@ import {
   createTranscription,
   deleteFile,
   deleteTranscription,
+  estimateContextTokens,
   getTranscript,
+  getTranscriptionUsage,
   listAsyncModels,
   pollTranscriptionUntilDone,
   SonioxApiError,
@@ -45,7 +47,8 @@ import {
 import { extractSpeakers, hasTranslationTokens } from './lib/subtitleEngine';
 import { saveHistoryRecord } from './lib/db';
 import { createDemoRecord } from './lib/demoSample';
-import type { HistoryRecord, PendingJob, SonioxToken } from './types/soniox';
+import { estimateSonioxUsage, formatSonioxUsage } from './lib/sonioxUsage';
+import type { HistoryRecord, PendingJob, SonioxToken, SonioxTranscription } from './types/soniox';
 
 type StudioTab = 'style' | 'speakers' | 'export';
 
@@ -118,19 +121,8 @@ export function App() {
     }, 3500);
   }
 
-  async function finalizeTranscriptionResult(params: {
-    transcriptionId: string;
-    fileId?: string;
-    filename: string;
-    sourceType: 'file' | 'url';
-    audioUrl?: string;
-    durationSec?: number;
-    model: string;
-    languageHints: string[];
-    hasSpeakerDiarization: boolean;
-    hasTranslation: boolean;
-    translationConfig: typeof transcriptionConfig.translation;
-    autoCleanup: boolean;
+  async function finalizeTranscriptionResult(params: PendingJob & {
+    completed: SonioxTranscription;
     localFile?: File | null;
     signal: AbortSignal;
   }) {
@@ -140,14 +132,24 @@ export function App() {
       detail: 'Soniox transcript API에서 정밀 타임스탬프 토큰을 가져오고 있습니다.',
     });
 
-    const transcript = await getTranscript(
-      apiKey,
-      params.transcriptionId,
-      apiBaseUrl,
-      params.signal
-    );
+    const model = params.completed.model ?? params.model;
+    const [transcript, billedUsage] = await Promise.all([
+      getTranscript(apiKey, params.transcriptionId, apiBaseUrl, params.signal),
+      getTranscriptionUsage(apiKey, { ...params, model }, apiBaseUrl, params.signal),
+    ]);
+    if (params.signal.aborted) {
+      throw new SonioxApiError('작업이 취소되었습니다.', { isAborted: true });
+    }
 
     const tokens = transcript.tokens ?? [];
+    const estimatedUsage = estimateSonioxUsage(
+      model,
+      billedUsage?.audioDurationMs || params.completed.audio_duration_ms,
+      tokens,
+      params.estimatedContextTokens,
+    );
+    const sonioxUsage = billedUsage ? { ...estimatedUsage, ...billedUsage } : estimatedUsage;
+    const usageLabel = formatSonioxUsage(sonioxUsage, params.sourceType);
     if (tokens.length === 0) {
       // Still clean up remote artifacts before alerting empty speech
       if (params.autoCleanup) {
@@ -155,7 +157,7 @@ export function App() {
       }
       savePendingJob(null);
       throw new SonioxApiError(
-        '감지된 음성이 없습니다 (tokens: 0). 무음 영상이거나 오디오 트랙이 비어 있는지 확인해 주세요.'
+        `감지된 음성이 없습니다 (tokens: 0). 무음 영상이거나 오디오 트랙이 비어 있는지 확인해 주세요. ${usageLabel}`
       );
     }
 
@@ -169,7 +171,8 @@ export function App() {
       sourceType: params.sourceType,
       audioUrl: params.audioUrl,
       durationSec: params.durationSec,
-      model: params.model,
+      sonioxUsage,
+      model,
       languageHints: params.languageHints,
       hasSpeakerDiarization: params.hasSpeakerDiarization || detectedSpeakers,
       hasTranslation: params.hasTranslation || detectedTranslation,
@@ -208,7 +211,7 @@ export function App() {
       isAudioOnly: params.localFile ? isAudioFile(params.localFile) : false,
     });
     setStudioTab('style');
-    showToast(`자막 생성 완료 (${tokens.length.toLocaleString()}개 토큰 로컬 저장됨)`);
+    showToast(usageLabel ? `자막 생성 완료 · ${usageLabel}` : '자막 생성 완료');
   }
 
   async function runAutoCleanup(transcriptionId?: string, fileId?: string) {
@@ -341,9 +344,13 @@ export function App() {
         detail: `모델: ${transcriptionConfig.model}`,
       });
 
+      const requestedAt = Date.now();
+      const referencePrefix = transcriptionConfig.client_reference_id.trim().slice(0, 219);
+      const uniqueId = crypto.randomUUID();
+      const usageReferenceId = referencePrefix ? `${referencePrefix}:${uniqueId}` : uniqueId;
       const created = await createTranscription(
         apiKey,
-        transcriptionConfig,
+        { ...transcriptionConfig, client_reference_id: usageReferenceId },
         source,
         apiBaseUrl,
         controller.signal
@@ -356,7 +363,9 @@ export function App() {
         sourceType: media.sourceType,
         audioUrl: media.sourceType === 'url' ? media.audioUrl.trim() : undefined,
         durationSec: media.durationSec ?? undefined,
-        createdAt: Date.now(),
+        estimatedContextTokens: estimateContextTokens(transcriptionConfig.context),
+        usageReferenceId,
+        createdAt: requestedAt,
         model: transcriptionConfig.model,
         languageHints: transcriptionConfig.language_hints,
         hasSpeakerDiarization: transcriptionConfig.enable_speaker_diarization,
@@ -373,7 +382,7 @@ export function App() {
         detail: `상태: ${created.status} (ID: ${created.id})`,
       });
 
-      await pollTranscriptionUntilDone(apiKey, created.id, {
+      const completed = await pollTranscriptionUntilDone(apiKey, created.id, {
         baseUrl: apiBaseUrl,
         signal: controller.signal,
         onUpdate: (job) => {
@@ -392,18 +401,8 @@ export function App() {
 
       // Step 5: Fetch tokens, save to IDB, cleanup
       await finalizeTranscriptionResult({
-        transcriptionId: created.id,
-        fileId: uploadedFileId,
-        filename: jobFilename,
-        sourceType: media.sourceType,
-        audioUrl: media.sourceType === 'url' ? media.audioUrl.trim() : undefined,
-        durationSec: media.durationSec ?? undefined,
-        model: transcriptionConfig.model,
-        languageHints: transcriptionConfig.language_hints,
-        hasSpeakerDiarization: transcriptionConfig.enable_speaker_diarization,
-        hasTranslation: transcriptionConfig.translation.type !== 'none',
-        translationConfig: transcriptionConfig.translation,
-        autoCleanup: transcriptionConfig.autoCleanup,
+        ...pending,
+        completed,
         localFile: media.file,
         signal: controller.signal,
       });
@@ -452,7 +451,7 @@ export function App() {
     });
 
     try {
-      await pollTranscriptionUntilDone(apiKey, pendingJob.transcriptionId, {
+      const completed = await pollTranscriptionUntilDone(apiKey, pendingJob.transcriptionId, {
         baseUrl: apiBaseUrl,
         signal: controller.signal,
         onUpdate: (job) => {
@@ -463,18 +462,8 @@ export function App() {
       });
 
       await finalizeTranscriptionResult({
-        transcriptionId: pendingJob.transcriptionId,
-        fileId: pendingJob.fileId,
-        filename: pendingJob.filename,
-        sourceType: pendingJob.sourceType,
-        audioUrl: pendingJob.audioUrl,
-        durationSec: pendingJob.durationSec,
-        model: pendingJob.model,
-        languageHints: pendingJob.languageHints,
-        hasSpeakerDiarization: pendingJob.hasSpeakerDiarization,
-        hasTranslation: pendingJob.hasTranslation,
-        translationConfig: pendingJob.translationConfig,
-        autoCleanup: pendingJob.autoCleanup,
+        ...pendingJob,
+        completed,
         localFile: media.file,
         signal: controller.signal,
       });
@@ -542,6 +531,7 @@ export function App() {
   const canStart =
     (media.sourceType === 'file' && media.file !== null) ||
     (media.sourceType === 'url' && media.audioUrl.trim().length > 0);
+  const studioUsage = activeRecord && formatSonioxUsage(activeRecord.sonioxUsage, activeRecord.sourceType);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -697,6 +687,12 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 mx-auto w-full max-w-[1600px] px-4 py-6">
+        {view === 'studio' && studioUsage && (
+          <div className="mb-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-slate-600 dark:text-slate-300">
+            <span className="mr-2 font-semibold">Soniox 사용량</span>
+            {studioUsage}
+          </div>
+        )}
         {view === 'upload' && (
           <div className="mx-auto max-w-5xl space-y-5">
             {/* Compact Hero */}
