@@ -1,0 +1,73 @@
+export interface LanguageOption {
+  code: string;
+  name: string;
+  koreanName: string;
+}
+
+export const SONIOX_LANGUAGES: LanguageOption[] = [
+  { code: 'ko', name: 'Korean', koreanName: '한국어' },
+  { code: 'en', name: 'English', koreanName: '영어' },
+  { code: 'ja', name: 'Japanese', koreanName: '일본어' },
+  { code: 'zh', name: 'Chinese', koreanName: '중국어' },
+  { code: 'es', name: 'Spanish', koreanName: '스페인어' },
+  { code: 'fr', name: 'French', koreanName: '프랑스어' },
+  { code: 'de', name: 'German', koreanName: '독일어' },
+  { code: 'pt', name: 'Portuguese', koreanName: '포르투갈어' },
+  { code: 'ru', name: 'Russian', koreanName: '러시아어' },
+  { code: 'it', name: 'Italian', koreanName: '이탈리아어' },
+  { code: 'vi', name: 'Vietnamese', koreanName: '베트남어' },
+  { code: 'th', name: 'Thai', koreanName: '태국어' },
+  { code: 'id', name: 'Indonesian', koreanName: '인도네시아어' },
+  { code: 'ar', name: 'Arabic', koreanName: '아랍어' },
+  { code: 'hi', name: 'Hindi', koreanName: '힌디어' },
+  { code: 'tr', name: 'Turkish', koreanName: '튀르키예어' },
+  { code: 'pl', name: 'Polish', koreanName: '폴란드어' },
+  { code: 'nl', name: 'Dutch', koreanName: '네덜란드어' },
+  { code: 'sv', name: 'Swedish', koreanName: '스웨덴어' },
+  { code: 'uk', name: 'Ukrainian', koreanName: '우크라이나어' },
+  { code: 'cs', name: 'Czech', koreanName: '체코어' },
+  { code: 'da', name: 'Danish', koreanName: '덴마크어' },
+  { code: 'fi', name: 'Finnish', koreanName: '핀란드어' },
+  { code: 'no', name: 'Norwegian', koreanName: '노르웨이어' },
+  { code: 'el', name: 'Greek', koreanName: '그리스어' },
+  { code: 'he', name: 'Hebrew', koreanName: '히브리어' },
+  { code: 'hu', name: 'Hungarian', koreanName: '헝가리어' },
+  { code: 'ro', name: 'Romanian', koreanName: '루마니아어' },
+  { code: 'sk', name: 'Slovak', koreanName: '슬로바키아어' },
+  { code: 'bg', name: 'Bulgarian', koreanName: '불가리아어' },
+  { code: 'hr', name: 'Croatian', koreanName: '크로아티아어' },
+  { code: 'sr', name: 'Serbian', koreanName: '세르비아어' },
+  { code: 'sl', name: 'Slovenian', koreanName: '슬로베니아어' },
+  { code: 'ca', name: 'Catalan', koreanName: '카탈루냐어' },
+  { code: 'ms', name: 'Malay', koreanName: '말레이어' },
+  { code: 'tl', name: 'Tagalog', koreanName: '타갈로그어' },
+  { code: 'bn', name: 'Bengali', koreanName: '벵골어' },
+  { code: 'ta', name: 'Tamil', koreanName: '타밀어' },
+  { code: 'te', name: 'Telugu', koreanName: '텔루구어' },
+  { code: 'ur', name: 'Urdu', koreanName: '우르두어' },
+  { code: 'fa', name: 'Persian', koreanName: '페르시아어' },
+  { code: 'sw', name: 'Swahili', koreanName: '스와힐리어' },
+  { code: 'af', name: 'Afrikaans', koreanName: '아프리칸스어' },
+  { code: 'sq', name: 'Albanian', koreanName: '알바니아어' },
+  { code: 'az', name: 'Azerbaijani', koreanName: '아제르바이잔어' },
+  { code: 'eu', name: 'Basque', koreanName: '바스크어' },
+  { code: 'be', name: 'Belarusian', koreanName: '벨라루스어' },
+  { code: 'bs', name: 'Bosnian', koreanName: '보스니아어' },
+  { code: 'et', name: 'Estonian', koreanName: '에스토니아어' },
+  { code: 'gl', name: 'Galician', koreanName: '갈리시아어' },
+  { code: 'gu', name: 'Gujarati', koreanName: '구자라트어' },
+  { code: 'kn', name: 'Kannada', koreanName: '칸나다어' },
+  { code: 'kk', name: 'Kazakh', koreanName: '카자흐어' },
+  { code: 'lv', name: 'Latvian', koreanName: '라트비아어' },
+  { code: 'lt', name: 'Lithuanian', koreanName: '리투아니아어' },
+  { code: 'mk', name: 'Macedonian', koreanName: '마케도니아어' },
+  { code: 'ml', name: 'Malayalam', koreanName: '말라얄람어' },
+  { code: 'mr', name: 'Marathi', koreanName: '마라티어' },
+  { code: 'pa', name: 'Punjabi', koreanName: '펀자브어' },
+  { code: 'cy', name: 'Welsh', koreanName: '웨일스어' },
+];
+
+export function getLanguageLabel(code: string): string {
+  const found = SONIOX_LANGUAGES.find((l) => l.code === code);
+  return found ? `${found.koreanName} (${found.code})` : code;
+}
